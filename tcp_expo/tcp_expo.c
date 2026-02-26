@@ -28,7 +28,6 @@ static inline bool tcp_expo_is_cwnd_limited(const struct sock *sk)
 	return false;
 }
 
-
 /*
  * Check if we're in slow start phase for TCP Expo.
  */
@@ -50,8 +49,6 @@ u32 tcp_expo_slow_start(struct tcp_sock *tp, u32 acked)
 	return acked;
 }
 
-
-
 void tcp_expo_cong_avoid(struct sock *sk, u32 ack, u32 acked)
 {
 	struct tcp_sock *tp = tcp_sk(sk);
@@ -67,23 +64,38 @@ void tcp_expo_cong_avoid(struct sock *sk, u32 ack, u32 acked)
 			return;
 	}
 
-	// Replaced: tcp_cong_avoid_ai(tp, tcp_snd_cwnd(tp), acked);
-	// This implemented additive increase 
-	/* Exponential increase: double cwnd for each ACK (not standard TCP) */
-	while (acked > 0) {
-		tp->snd_cwnd *= 2;
-		acked--;
+	/* Note: this was formerly tcp_cong_avoid_ai(tp, tcp_snd_cwnd(tp), acked);
+	 * In theory this is tp->snd_cwnd += 1 / tp->snd_cwnd (or alternative w),
+ 	 * for every packet that was ACKed.
+	 */
+	u32 w = tcp_snd_cwnd(tp);
+	if (tp->snd_cwnd_cnt >= w) {
+		tp->snd_cwnd_cnt = 0;
+		tcp_snd_cwnd_set(tp, tcp_snd_cwnd(tp) + 1);
 	}
+
+	tp->snd_cwnd_cnt += acked;
+	if (tp->snd_cwnd_cnt >= w) {
+		u32 delta = tp->snd_cwnd_cnt / w;
+
+		tp->snd_cwnd_cnt -= delta * w;
+		tcp_snd_cwnd_set(tp, tcp_snd_cwnd(tp) + delta);
+	}
+	tcp_snd_cwnd_set(tp, min(tcp_snd_cwnd(tp), tp->snd_cwnd_clamp));
 }
 
-// Slow start threshold: halve cwnd on congestion (min 2)
+/* 
+ * Slow start threshold: halve cwnd on congestion (min 2)
+ */
 u32 tcp_expo_ssthresh(struct sock *sk)
 {
 	const struct tcp_sock *tp = tcp_sk(sk);
 	return max(tp->snd_cwnd >> 1U, 2U);
 }
 
-/* Undo cwnd reduction on spurious congestion detection */
+/*
+ * Undo cwnd reduction on spurious congestion detection
+ */
 u32 tcp_expo_undo_cwnd(struct sock *sk)
 {
 	const struct tcp_sock *tp = tcp_sk(sk);

@@ -6,17 +6,63 @@
 #include <linux/kernel.h>
 #include <net/tcp.h>
 
+static inline bool tcp_expo_in_slow_start(const struct tcp_sock *tp);
+static inline bool tcp_expo_is_cwnd_limited(const struct sock *sk);
+u32 tcp_expo_slow_start(struct tcp_sock *tp, u32 acked);
+
+
+/*
+ * Check if we're congestion window limited for TCP Expo.
+ */
+static inline bool tcp_expo_is_cwnd_limited(const struct sock *sk)
+{
+	const struct tcp_sock *tp = tcp_sk(sk);
+
+	if (tp->is_cwnd_limited)
+		return true;
+
+	/* If in slow start, ensure cwnd grows to twice what was ACKed. */
+	if (tcp_expo_in_slow_start(tp))
+		return tp->snd_cwnd < 2 * tp->max_packets_out;
+
+	return false;
+}
+
+
+/*
+ * Check if we're in slow start phase for TCP Expo.
+ */
+static inline bool tcp_expo_in_slow_start(const struct tcp_sock *tp)
+{
+	return tp->snd_cwnd < tp->snd_ssthresh;
+}
+
+/*
+ * Check if we're in slow start phase for TCP Expo.
+ */
+u32 tcp_expo_slow_start(struct tcp_sock *tp, u32 acked)
+{
+	u32 cwnd = min(tp->snd_cwnd + acked, tp->snd_ssthresh);
+
+	acked -= cwnd - tp->snd_cwnd;
+	tp->snd_cwnd = min(cwnd, tp->snd_cwnd_clamp);
+
+	return acked;
+}
+
+
+
 void tcp_expo_cong_avoid(struct sock *sk, u32 ack, u32 acked)
 {
 	struct tcp_sock *tp = tcp_sk(sk);
 
 	// Check if there's enough cwnd to send more data
-	if (!tcp_is_cwnd_limited(sk))
+	if (!tcp_expo_is_cwnd_limited(sk))
 		return;
 
 	// Slow start phase
-	if (tcp_in_slow_start(tp)) {
-		acked = tcp_slow_start(tp, acked);
+	if (tcp_expo_in_slow_start(tp)) {
+		acked = tcp_expo_slow_start(tp, acked);
 		if (!acked)
 			return;
 	}
@@ -25,7 +71,7 @@ void tcp_expo_cong_avoid(struct sock *sk, u32 ack, u32 acked)
 	// This implemented additive increase 
 	/* Exponential increase: double cwnd for each ACK (not standard TCP) */
 	while (acked > 0) {
-		tcp_snd_cwnd_set(tp, tcp_snd_cwnd(tp) * 2, acked);
+		tp->snd_cwnd *= 2;
 		acked--;
 	}
 }
@@ -34,14 +80,14 @@ void tcp_expo_cong_avoid(struct sock *sk, u32 ack, u32 acked)
 u32 tcp_expo_ssthresh(struct sock *sk)
 {
 	const struct tcp_sock *tp = tcp_sk(sk);
-	return max(tcp_snd_cwnd(tp) >> 1U, 2U);
+	return max(tp->snd_cwnd >> 1U, 2U);
 }
 
 /* Undo cwnd reduction on spurious congestion detection */
 u32 tcp_expo_undo_cwnd(struct sock *sk)
 {
 	const struct tcp_sock *tp = tcp_sk(sk);
-	return max(tcp_snd_cwnd(tp), tp->prior_cwnd);
+	return max(tp->snd_cwnd, tp->prior_cwnd);
 }
 
 static struct tcp_congestion_ops tcp_expo = {

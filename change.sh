@@ -1,7 +1,7 @@
 #!/bin/bash
 set -e
 
-LOCAL_DIR=/home/hw3/hw3/tcp_expo
+LOCAL_DIR=/home/hw3/tcp_expo
 KERNEL_SRC="/usr/src/linux-source-5.15.0"
 KERNEL_MOD_DIR="$KERNEL_SRC/net/ipv4/tcp_expo"
 MOD_NAME="tcp_expo"

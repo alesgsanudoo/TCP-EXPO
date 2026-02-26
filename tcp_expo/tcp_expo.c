@@ -49,11 +49,13 @@ u32 tcp_expo_slow_start(struct tcp_sock *tp, u32 acked)
 	return acked;
 }
 
+// ack: the sequence number of the ACK received
+// acked: the number of packets acknowledged by this ACK
 void tcp_expo_cong_avoid(struct sock *sk, u32 ack, u32 acked)
 {
 	struct tcp_sock *tp = tcp_sk(sk);
 
-	// Check if there's enough cwnd to send more data
+	// Check if we should grow the congestion window, if we are not sending enough to fill the window, don't grow it.
 	if (!tcp_expo_is_cwnd_limited(sk))
 		return;
 
@@ -64,24 +66,35 @@ void tcp_expo_cong_avoid(struct sock *sk, u32 ack, u32 acked)
 			return;
 	}
 
-	/* Note: this was formerly tcp_cong_avoid_ai(tp, tcp_snd_cwnd(tp), acked);
-	 * In theory this is tp->snd_cwnd += 1 / tp->snd_cwnd (or alternative w),
- 	 * for every packet that was ACKed.
-	 */
-	u32 w = tcp_snd_cwnd(tp);
-	if (tp->snd_cwnd_cnt >= w) {
+	// Current window size
+	u32 window_size = tp->snd_cwnd;
+
+	// if the count of ACKed packets since the last congestion window increase reaches the current congestion window size, we can increase the congestion window by 1 and reset the count. This allows us to increase the congestion window by 1 for every window's worth of ACKed packets.
+	if (tp->snd_cwnd_cnt >= window_size) {
 		tp->snd_cwnd_cnt = 0;
-		tcp_snd_cwnd_set(tp, tcp_snd_cwnd(tp) + 1);
+		// Increase the congestion window by 1 for every w ACKed packets
+		tp->snd_cwnd++;
 	}
 
+	// Add the ACKed packets to the congestion window count and check if we can increase the congestion window
+
+	// The counter tracks the number of ACKed packets since the last congestion window increase. 
 	tp->snd_cwnd_cnt += acked;
-	if (tp->snd_cwnd_cnt >= w) {
-		u32 delta = tp->snd_cwnd_cnt / w;
 
-		tp->snd_cwnd_cnt -= delta * w;
-		tcp_snd_cwnd_set(tp, tcp_snd_cwnd(tp) + delta);
+	// Check if we can increase
+	if (tp->snd_cwnd_cnt >= window_size) {
+		// Calculate how many times we can increase the congestion window based on the count of ACKed packets
+		u32 delta = tp->snd_cwnd_cnt / window_size;
+
+		// The congestion window count is reduced by the number of increases we've applied, and the congestion window size is increased by the number of increases.
+		tp->snd_cwnd_cnt -= delta * window_size;
+		tp->snd_cwnd += delta;
+
 	}
-	tcp_snd_cwnd_set(tp, min(tcp_snd_cwnd(tp), tp->snd_cwnd_clamp));
+
+	// Ensure the congestion window does not exceed the clamp
+	// clamp is the maximum congestion window size, which is typically set based on the receiver's advertised window and other factors. This prevents the sender from overwhelming the network or the receiver.
+	tp->snd_cwnd = min(tp->snd_cwnd, tp->snd_cwnd_clamp);
 }
 
 /* 

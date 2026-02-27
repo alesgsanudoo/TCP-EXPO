@@ -2,7 +2,7 @@
 set -e
 
 # Configuration
-HOST="98.81.99.159"
+HOST="100.53.68.244"
 DURATION=60
 PLOTS_BASE="/home/hw3/plots"
 
@@ -19,7 +19,7 @@ echo ""
 
 # Clean previous results
 echo -e "${YELLOW}[*] Cleaning previous test results...${NC}"
-rm -rf "${PLOTS_BASE}/reno" "${PLOTS_BASE}/expo"
+rm -rf "${PLOTS_BASE}/reno" "${PLOTS_BASE}/expo" "${PLOTS_BASE}/bbr" "${PLOTS_BASE}/cubic"
 echo -e "${GREEN}    ✓ Cleaned${NC}"
 echo ""
 

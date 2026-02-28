@@ -1,5 +1,5 @@
 /*
- * TCP EXPO: Phase-Space Trajectory Mapping (PSTM) Edition
+ * TCP EXPO: The Momentum Engine
  *
  * OVERVIEW
  * --------
@@ -174,7 +174,7 @@ static void tcp_expo_update_trajectory(struct sock *sk)
      * Setting expo_event = 1 signals tcp_expo_pstm_avoid() to fire
      * the Negative Pulse on the very next ACK-processing cycle.
      */
-    if (ed->momentum > 800) {
+    if (ed->momentum > 600) {
         ed->expo_event = 1;
     }
 }
@@ -240,8 +240,14 @@ static void tcp_expo_pstm_avoid(struct sock *sk, u32 acked)
      *     ACK event (the CWND adjustment is already done).
      */
     if (ed->expo_event) {
-        if (tp->snd_cwnd > 4)
-            tp->snd_cwnd--;
+        /* Drop by 5% (CWND / 16) instead of just 1 packet */
+        u32 drop = max(tp->snd_cwnd >> 4, 1U); 
+        
+        if (tp->snd_cwnd > 4 + drop)
+            tp->snd_cwnd -= drop;
+        else
+            tp->snd_cwnd = 4;
+
         ed->expo_event = 0;
         ed->clean_rtts = 0;
         return;
@@ -289,11 +295,8 @@ static void tcp_expo_pstm_avoid(struct sock *sk, u32 acked)
          * 2 * window_size (after 2 full RTTs of acknowledgement), then
          * reset the counter and return immediately from this branch.
          */
-        accel = 0;
-        if (tp->snd_cwnd_cnt > window_size * 2) {
-            tp->snd_cwnd++;
-            tp->snd_cwnd_cnt = 0;
-        }
+        accel = 0; 
+        tp->snd_cwnd_cnt = 0; // Reset the accumulator so we don't grow at all
     }
 
     /*
@@ -357,6 +360,7 @@ static u32 tcp_expo_ssthresh(struct sock *sk)
     const struct tcp_sock *tp = tcp_sk(sk);
     struct tcp_expo_data *ed = inet_csk_ca(sk);
     ed->clean_rtts = 0;
+
     return max(tp->snd_cwnd - (tp->snd_cwnd >> 3U), 2U);
 }
 
@@ -384,7 +388,7 @@ void tcp_expo_cong_avoid(struct sock *sk, u32 ack, u32 acked)
      * window, growing CWND has no effect and we should not inflate it
      * artificially.
      */
-    if (!tcp_sk(sk)->is_cwnd_limited) return;
+    if (!tp->is_cwnd_limited) return;
 
     /*
      * PHASE 1 — Exponential Slow Start
@@ -430,14 +434,14 @@ void tcp_expo_cong_avoid(struct sock *sk, u32 ack, u32 acked)
  */
 static void tcp_expo_init(struct sock *sk)
 {
+    struct tcp_sock *tp = tcp_sk(sk);
     struct tcp_expo_data *ed = inet_csk_ca(sk);
-    tcp_sk(sk)->snd_cwnd = 20;
+    tp->snd_cwnd = 20;
     ed->clean_rtts = 0;
     ed->rtt_min = 0;      /* Will be set on the first ACK */
     ed->momentum = 0;
     ed->expo_event = 0;
 }
-
 
 /* =========================================================================
  * KERNEL REGISTRATION
@@ -447,13 +451,10 @@ static void tcp_expo_init(struct sock *sk)
  * module. The .name field is the string used to activate this algorithm
  * (e.g. "sysctl -w net.ipv4.tcp_congestion_control=expo").
  *
- * Note: .undo_cwnd is not registered here. The kernel will fall back to
- * its default undo behavior if a
- * spurious retransmission is detected via TCP SACK or D-SACK. This is
- * acceptable for EXPO since its Negative Pulse mechanism already prevents
- * over-aggressive CWND cuts.
  */
+
 static struct tcp_congestion_ops tcp_expo = {
+    .flags		= TCP_CONG_NON_RESTRICTED,
     .name       = "expo",
     .init       = tcp_expo_init,
     .owner      = THIS_MODULE,

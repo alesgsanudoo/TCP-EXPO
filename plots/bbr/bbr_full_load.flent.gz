@@ -1,88 +1,88 @@
 
-Summary of tcp_8up test run from 2026-02-27 04:25:39
+Summary of tcp_8up test run from 2026-02-28 00:48:09
   Title: 'BBR - 8 Stream Stress Test'
 
                                                avg       median       99th %          # data pts
- Ping (ms) ICMP                     :        31.87        30.20        56.31 ms              350
- TCP upload avg                     :       115.95          N/A          N/A Mbits/s         350
- TCP upload sum                     :       927.64          N/A          N/A Mbits/s         350
- TCP upload::1                      :       246.79       213.76       463.60 Mbits/s         350
- TCP upload::1::tcp_bbr_bw          :       305.84       262.18       560.22                 212
- TCP upload::1::tcp_bbr_cwnd_gain   :         1.99         2.00         2.00                 212
- TCP upload::1::tcp_bbr_mrtt        :        23.11        23.08        23.38                 212
- TCP upload::1::tcp_bbr_pacing_gain :         1.05         1.00         1.25                 212
- TCP upload::1::tcp_cwnd            :      1412.39      1198.00      2672.56                 213
- TCP upload::1::tcp_delivery_rate   :       249.27       221.63       507.01                 212
- TCP upload::1::tcp_pacing_rate     :       316.86       264.64       683.75                 212
- TCP upload::1::tcp_rtt             :        33.77        31.89        53.78                 212
- TCP upload::1::tcp_rtt_var         :         0.42         0.32         1.83                 212
- TCP upload::2                      :       182.43       173.61       282.59 Mbits/s         350
- TCP upload::2::tcp_bbr_bw          :       217.75       203.25       339.10                 212
- TCP upload::2::tcp_bbr_cwnd_gain   :         1.99         2.00         2.00                 212
- TCP upload::2::tcp_bbr_mrtt        :        23.00        22.97        23.21                 212
- TCP upload::2::tcp_bbr_pacing_gain :         1.05         1.00         1.25                 212
- TCP upload::2::tcp_cwnd            :      1008.21       960.00      1630.88                 213
- TCP upload::2::tcp_delivery_rate   :       181.41       168.16       290.34                 212
- TCP upload::2::tcp_pacing_rate     :       226.70       219.08       419.63                 212
- TCP upload::2::tcp_rtt             :        33.66        31.63        53.78                 212
- TCP upload::2::tcp_rtt_var         :         0.38         0.30         1.41                 212
- TCP upload::3                      :       240.61       253.44       494.43 Mbits/s         350
- TCP upload::3::tcp_bbr_bw          :       290.72       284.83       571.49                 212
- TCP upload::3::tcp_bbr_cwnd_gain   :         1.99         2.00         2.00                 212
- TCP upload::3::tcp_bbr_mrtt        :        23.09        23.09        23.22                 212
- TCP upload::3::tcp_bbr_pacing_gain :         1.04         1.00         1.25                 212
- TCP upload::3::tcp_cwnd            :      1353.59      1342.00      2963.28                 213
- TCP upload::3::tcp_delivery_rate   :       242.24       242.52       510.05                 212
- TCP upload::3::tcp_pacing_rate     :       300.43       281.55       609.55                 212
- TCP upload::3::tcp_rtt             :        33.83        32.15        53.84                 212
- TCP upload::3::tcp_rtt_var         :         0.35         0.26         1.58                 212
- TCP upload::4                      :        18.91        19.26        26.86 Mbits/s         350
- TCP upload::4::tcp_bbr_bw          :        22.06        22.34        31.23                 213
- TCP upload::4::tcp_bbr_cwnd_gain   :         1.99         2.00         2.00                 213
- TCP upload::4::tcp_bbr_mrtt        :        23.05        22.99        23.28                 213
- TCP upload::4::tcp_bbr_pacing_gain :         1.06         1.00         1.25                 213
- TCP upload::4::tcp_cwnd            :       106.24       108.00       171.16                 213
- TCP upload::4::tcp_delivery_rate   :        18.34        18.31        27.21                 212
- TCP upload::4::tcp_pacing_rate     :        23.18        22.86        36.62                 213
- TCP upload::4::tcp_rtt             :        33.47        31.50        53.66                 211
- TCP upload::4::tcp_rtt_var         :         0.74         0.55         2.59                 211
- TCP upload::5                      :        49.97        53.11       130.91 Mbits/s         350
- TCP upload::5::tcp_bbr_bw          :        60.64        54.28       162.44                 212
- TCP upload::5::tcp_bbr_cwnd_gain   :         1.99         2.00         2.00                 212
- TCP upload::5::tcp_bbr_mrtt        :        23.13        23.09        23.34                 212
- TCP upload::5::tcp_bbr_pacing_gain :         1.07         1.00         1.25                 212
- TCP upload::5::tcp_cwnd            :       285.29       252.00       742.24                 213
- TCP upload::5::tcp_delivery_rate   :        49.39        42.93       127.52                 212
- TCP upload::5::tcp_pacing_rate     :        65.14        54.69       169.50                 212
- TCP upload::5::tcp_rtt             :        33.69        31.99        53.92                 212
- TCP upload::5::tcp_rtt_var         :         0.61         0.48         2.07                 212
- TCP upload::6                      :       125.47       110.84       272.56 Mbits/s         350
- TCP upload::6::tcp_bbr_bw          :       148.83       119.59       315.38                 212
- TCP upload::6::tcp_bbr_cwnd_gain   :         1.99         2.00         2.00                 212
- TCP upload::6::tcp_bbr_mrtt        :        22.98        22.98        23.07                 212
- TCP upload::6::tcp_bbr_pacing_gain :         1.05         1.00         1.25                 212
- TCP upload::6::tcp_cwnd            :       691.61       558.00      1493.44                 213
- TCP upload::6::tcp_delivery_rate   :       124.55        99.43       273.73                 212
- TCP upload::6::tcp_pacing_rate     :       155.26       126.87       390.19                 212
- TCP upload::6::tcp_rtt             :        33.61        31.65        53.61                 212
- TCP upload::6::tcp_rtt_var         :         0.49         0.36         2.06                 212
- TCP upload::7                      :        41.32        67.20       113.32 Mbits/s         350
- TCP upload::7::tcp_bbr_bw          :        49.23        24.81       125.02                 212
- TCP upload::7::tcp_bbr_cwnd_gain   :         1.99         2.00         2.00                 212
- TCP upload::7::tcp_bbr_mrtt        :        23.19        23.12        23.23                 212
- TCP upload::7::tcp_bbr_pacing_gain :         1.06         1.00         1.25                 212
- TCP upload::7::tcp_cwnd            :       233.96       119.00       629.36                 212
- TCP upload::7::tcp_delivery_rate   :        40.99        20.81       107.45                 212
- TCP upload::7::tcp_pacing_rate     :        51.64        28.58       149.26                 212
- TCP upload::7::tcp_rtt             :        33.71        31.90        53.84                 212
- TCP upload::7::tcp_rtt_var         :         0.61         0.48         2.54                 212
- TCP upload::8                      :        22.14        21.14        58.18 Mbits/s         350
- TCP upload::8::tcp_bbr_bw          :        26.43        23.95        48.10                 212
- TCP upload::8::tcp_bbr_cwnd_gain   :         2.00         2.00         2.00                 212
- TCP upload::8::tcp_bbr_mrtt        :        23.05        23.05        23.26                 212
- TCP upload::8::tcp_bbr_pacing_gain :         1.06         1.00         1.25                 212
- TCP upload::8::tcp_cwnd            :       126.79       115.00       225.78                 212
- TCP upload::8::tcp_delivery_rate   :        21.76        19.74        38.24                 212
- TCP upload::8::tcp_pacing_rate     :        27.85        25.12        54.98                 212
- TCP upload::8::tcp_rtt             :        33.60        31.62        53.93                 212
- TCP upload::8::tcp_rtt_var         :         0.68         0.51         2.41                 212
+ Ping (ms) ICMP                     :        37.35        36.70        71.52 ms              350
+ TCP upload avg                     :       115.38          N/A          N/A Mbits/s         350
+ TCP upload sum                     :       923.03          N/A          N/A Mbits/s         350
+ TCP upload::1                      :        18.58        19.30        49.20 Mbits/s         350
+ TCP upload::1::tcp_bbr_bw          :        21.61        21.95        31.84                 198
+ TCP upload::1::tcp_bbr_cwnd_gain   :         1.98         2.00         2.00                 198
+ TCP upload::1::tcp_bbr_mrtt        :        23.19        23.05        23.25                 198
+ TCP upload::1::tcp_bbr_pacing_gain :         1.03         1.00         1.25                 198
+ TCP upload::1::tcp_cwnd            :       103.36       106.00       198.48                 198
+ TCP upload::1::tcp_delivery_rate   :        18.12        18.24        24.73                 198
+ TCP upload::1::tcp_pacing_rate     :        21.88        21.83        34.04                 198
+ TCP upload::1::tcp_rtt             :        39.61        38.41        70.56                 198
+ TCP upload::1::tcp_rtt_var         :         0.79         0.57         4.28                 198
+ TCP upload::2                      :       142.50       139.51       197.73 Mbits/s         350
+ TCP upload::2::tcp_bbr_bw          :       166.01       163.06       213.99                 198
+ TCP upload::2::tcp_bbr_cwnd_gain   :         1.98         2.00         2.03                 198
+ TCP upload::2::tcp_bbr_mrtt        :        23.07        22.95        23.06                 198
+ TCP upload::2::tcp_bbr_pacing_gain :         1.03         1.00         1.30                 198
+ TCP upload::2::tcp_cwnd            :       763.20       771.00      1049.26                 198
+ TCP upload::2::tcp_delivery_rate   :       141.83       140.18       196.07                 198
+ TCP upload::2::tcp_pacing_rate     :       167.63       161.43       247.92                 198
+ TCP upload::2::tcp_rtt             :        39.24        37.96        72.52                 198
+ TCP upload::2::tcp_rtt_var         :         0.42         0.30         2.50                 198
+ TCP upload::3                      :        23.17        21.26        71.92 Mbits/s         350
+ TCP upload::3::tcp_bbr_bw          :        27.56        23.68        63.68                 198
+ TCP upload::3::tcp_bbr_cwnd_gain   :         1.98         2.00         2.03                 198
+ TCP upload::3::tcp_bbr_mrtt        :        23.16        23.04        23.12                 198
+ TCP upload::3::tcp_bbr_pacing_gain :         1.03         1.00         1.30                 198
+ TCP upload::3::tcp_cwnd            :       129.86       112.00       358.00                 198
+ TCP upload::3::tcp_delivery_rate   :        22.85        19.96        52.71                 198
+ TCP upload::3::tcp_pacing_rate     :        28.18        24.46        63.53                 198
+ TCP upload::3::tcp_rtt             :        39.57        38.25        71.68                 197
+ TCP upload::3::tcp_rtt_var         :         0.72         0.56         4.17                 197
+ TCP upload::4                      :       249.36       267.81       322.02 Mbits/s         350
+ TCP upload::4::tcp_bbr_bw          :       285.10       295.63       371.33                 164
+ TCP upload::4::tcp_bbr_cwnd_gain   :         1.99         2.00         2.33                 164
+ TCP upload::4::tcp_bbr_mrtt        :        23.26        23.07        23.26                 164
+ TCP upload::4::tcp_bbr_pacing_gain :         1.03         1.00         1.86                 164
+ TCP upload::4::tcp_cwnd            :      1319.96      1388.00      1813.26                 198
+ TCP upload::4::tcp_delivery_rate   :       248.86       260.87       322.61                 198
+ TCP upload::4::tcp_pacing_rate     :       290.92       293.74       417.54                 198
+ TCP upload::4::tcp_rtt             :        39.35        37.92        72.80                 198
+ TCP upload::4::tcp_rtt_var         :         0.44         0.32         2.68                 198
+ TCP upload::5                      :       232.52       225.54       342.37 Mbits/s         350
+ TCP upload::5::tcp_bbr_bw          :       271.37       269.33       402.39                 198
+ TCP upload::5::tcp_bbr_cwnd_gain   :         1.99         2.00         2.03                 198
+ TCP upload::5::tcp_bbr_mrtt        :        23.03        23.02        23.09                 198
+ TCP upload::5::tcp_bbr_pacing_gain :         1.02         1.00         1.30                 198
+ TCP upload::5::tcp_cwnd            :      1259.43      1264.00      1981.32                 198
+ TCP upload::5::tcp_delivery_rate   :       229.71       227.12       348.68                 198
+ TCP upload::5::tcp_pacing_rate     :       271.59       257.73       476.92                 198
+ TCP upload::5::tcp_rtt             :        39.43        38.10        72.64                 197
+ TCP upload::5::tcp_rtt_var         :         0.43         0.30         2.41                 197
+ TCP upload::6                      :        17.98        18.59        23.22 Mbits/s         350
+ TCP upload::6::tcp_bbr_bw          :        20.91        21.15        26.05                 198
+ TCP upload::6::tcp_bbr_cwnd_gain   :         1.98         2.00         2.00                 198
+ TCP upload::6::tcp_bbr_mrtt        :        23.18        23.04        23.22                 198
+ TCP upload::6::tcp_bbr_pacing_gain :         1.04         1.00         1.25                 198
+ TCP upload::6::tcp_cwnd            :        99.32       102.00       126.06                 198
+ TCP upload::6::tcp_delivery_rate   :        17.55        17.73        24.85                 198
+ TCP upload::6::tcp_pacing_rate     :        21.34        21.18        31.52                 198
+ TCP upload::6::tcp_rtt             :        39.49        38.15        69.61                 198
+ TCP upload::6::tcp_rtt_var         :         0.86         0.61         4.87                 198
+ TCP upload::7                      :        50.64        55.08       118.32 Mbits/s         350
+ TCP upload::7::tcp_bbr_bw          :        60.40        54.31       137.56                 198
+ TCP upload::7::tcp_bbr_cwnd_gain   :         1.98         2.00         2.00                 198
+ TCP upload::7::tcp_bbr_mrtt        :        23.07        22.93        23.07                 198
+ TCP upload::7::tcp_bbr_pacing_gain :         1.02         1.00         1.25                 198
+ TCP upload::7::tcp_cwnd            :       286.16       255.00       885.74                 198
+ TCP upload::7::tcp_delivery_rate   :        50.00        44.03       115.31                 197
+ TCP upload::7::tcp_pacing_rate     :        61.18        53.71       141.46                 198
+ TCP upload::7::tcp_rtt             :        39.36        38.09        72.38                 197
+ TCP upload::7::tcp_rtt_var         :         0.64         0.47         2.95                 197
+ TCP upload::8                      :       188.28       172.63       433.08 Mbits/s         350
+ TCP upload::8::tcp_bbr_bw          :       217.12       192.62       464.49                 198
+ TCP upload::8::tcp_bbr_cwnd_gain   :         1.99         2.00         2.89                 198
+ TCP upload::8::tcp_bbr_mrtt        :        23.08        22.97        23.02                 198
+ TCP upload::8::tcp_bbr_pacing_gain :         1.03         1.00         2.89                 198
+ TCP upload::8::tcp_cwnd            :       996.77       894.00      2311.06                 198
+ TCP upload::8::tcp_delivery_rate   :       184.95       170.25       421.39                 197
+ TCP upload::8::tcp_pacing_rate     :       220.04       191.65       557.07                 198
+ TCP upload::8::tcp_rtt             :        39.24        37.78        72.37                 198
+ TCP upload::8::tcp_rtt_var         :         0.50         0.30         4.13                 198

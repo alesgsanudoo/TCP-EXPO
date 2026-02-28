@@ -2,7 +2,7 @@
 set -e
 
 # Configuration
-HOST="100.53.68.244"
+HOST="3.239.64.225"
 DURATION=60
 PLOTS_BASE="/home/hw3/plots"
 

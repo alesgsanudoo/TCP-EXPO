@@ -33,24 +33,23 @@
  * whether it's accelerating smoothly, hitting friction from queuing delay, or 
  * spiraling into an HRC event.
  *
- * By watching how RTT changes *relative* to CWND growth, we made EXPO so that it can 
- * classify the connection's trajectory:
- *   - Low momentum  → RTT is stable, CWND growth is healthy. Accelerate.
- *   - High momentum → RTT is rising faster than CWND growth warrants. Slow down.
- *   - Expo event → RTT has spiked suddenly; the buffer is saturated.
- *                     Apply a Negative Pulse (shrink CWND by 1) to probe relief.
+ * By watching how RTT changes proportionally to the delay, EXPO
+ * classifies the connection's trajectory into three zones:
+ *   - Clean zone (momentum < 512, <50% inflation) → RTT is stable. Accelerate.
+ *   - Build zone (512-1024, 50-100% inflation) → queuing building. Grow cautiously.
+ *   - Expo zone (momentum >= 1024, >100% inflation) → buffer saturating.
+ *                     Apply a Negative Pulse (~1.5% CWND reduction) to probe relief.
  *
- * THREE OPERATIONAL PHASES
+ * THREE PHASES
  * ------------------------
  * Phase 1 – Exponential Slow Start:
  *   CWND grows rapidly (doubling each RTT) until it reaches half of ssthresh.
- *   This quickly fills an empty pipe.
+ *   This quickly fills an empty pipe. We also start with window size 20 instead of 10 to be more 
+ *   aggressive
  *
- * Phase 2 – PSTM Avoidance (the main optimization):
+ * Phase 2 – PSTM Avoidance:
  *   Once past Phase 1, the algorithm enters PSTM-guided avoidance. Growth rate
- *   depends on real-time momentum measurement. This replaces the
- *   "additive increase" of Reno with an adaptive, trajectory policy.
- *
+ *   depends on real-time momentum measurement.
  */
 
 #include <linux/module.h>
@@ -60,9 +59,6 @@
 /*
  * struct tcp_expo_data
  * --------------------
- * Per-connection private state stored by the kernel for each socket using
- * this congestion algorithm. The kernel allocates this via inet_csk_ca(sk)
- * and it lives for the lifetime of the TCP connection.
  *
  * clean_rtts:
  *   A counter of consecutive RTTs that passed without an expo event.
@@ -71,29 +67,43 @@
  *   whenever a Negative Pulse fires or ssthresh is recalculated (on loss).
  *
  * rtt_min:
- *   The lowest RTT ever observed on this connection, in microseconds (us).
- *   This represents the "physical baseline", the propagation delay of the
+ *   The lowest RTT ever observed on this connection.
+ *   This represents the "baseline", the propagation delay of the
  *   link with empty buffers. It is used as the zero-point for momentum
- *   calculations. Any RTT above rtt_min indicates queuing delay is present.
+ *   calculations. 
+ *
+ * rtt_min_tstamp:
+ *   Timestamp of last rtt_min update or aging event.
+ *   Used to pace the aging of rtt_min.
  *
  * momentum:
- *   A signed 32-bit integer representing RTT inflation relative to CWND size.
- *   Computed as: (1024 * (srtt - rtt_min)) / snd_cwnd
- *   Scaled by 1024 to preserve precision in integer-only arithmetic.
- *   - momentum == 0   → no queuing delay at all (ideal)
- *   - momentum < 200  → packets are being returned quickly, healthy growth
- *   - momentum > 800  → high queuing delay, bufferbloat likely → expo event
+ *   Represents the RTT inflation.
+ *   Computed as: (1024 * (srtt - rtt_min)) / rtt_min
+ *   This is a RATIO.
+ *   - momentum == 0    → no queuing delay at all (ideal)
+ *   - momentum < 512   → <50% inflation → clean zone, aggressive growth
+ *   - 512..1024         → 50-100% inflation → build zone, cautious growth
+ *   - momentum >= 1024  → >100% inflation → expo event, Negative Pulse
  *
  * expo_event:
  *   Boolean flag (0 or 1). Set to 1 when momentum exceeds the critical
- *   threshold of 800. Triggers the Negative Pulse on the next call to
- *   tcp_expo_pstm_avoid(). Cleared after the pulse fires.
+ *   threshold of 1024 (~100% RTT inflation). Triggers the Negative Pulse
+ *   on the next call to tcp_expo_pstm_avoid(). Cleared after the pulse.
+ *
+ * last_pulse_tstamp:
+ *   Timestamp of the last Negative Pulse firing.
+ *   Used to enforce a cooldown of 3x the smoothed RTT between
+ *   consecutive pulses. Without this, the pulse fires on every ACK
+ *   while momentum stays high, collapsing CWND to the floor.
  */
+
 struct tcp_expo_data {
     u32 clean_rtts;
     u32 rtt_min;
+    u32 rtt_min_tstamp;
     s32 momentum;
     u8  expo_event;
+    u32 last_pulse_tstamp;
 };
 
 
@@ -120,61 +130,72 @@ static void tcp_expo_update_trajectory(struct sock *sk)
      *
      * When a new RTT sample comes in, the kernel only lets it change the "Average" by 
 	 * a small percentage (usually 1/8th). (Used by CUBIC, BBR)
-	 * It filters out the "noise" so the algorithm only responds to real traffic jams.
+	 * It filters out the "noise".
      */
     u32 srtt = tp->srtt_us >> 3;
 
     /*
-     * STEP 1: Update rtt_min
-     *
      * On the first ACK (rtt_min == 0) or whenever a new lower RTT is seen,
      * update rtt_min. This baseline drifts down over time if the path
-     * becomes less congested, but never go up.
+     * becomes less congested.
      *
+     * If no new minimum is seen for 10 seconds, we relax rtt_min toward current srtt by 1/16 of the 
+     * gap. This prevents a one-time low RTT sample (for example, we saw that from an empty queue
+     * at connection start) from permanently inflating the momentum reading.
+     * Without aging, rtt_min at the lowest-ever sample and every
+     * subsequent measurement looks like "high inflation", even when the
+     * network is operating normally.
+     * 
+     * tcp_jiffies32: tell us roughly what time is it now
      */
-    if (ed->rtt_min == 0 || srtt < ed->rtt_min)
+    if (ed->rtt_min == 0 || srtt < ed->rtt_min) {
         ed->rtt_min = srtt;
+        ed->rtt_min_tstamp = tcp_jiffies32;
+    } else if (tcp_jiffies32 - ed->rtt_min_tstamp > msecs_to_jiffies(10000)) {
+        /* Age rtt_min upward by 1/16 of the gap to current srtt */
+        ed->rtt_min += (srtt - ed->rtt_min) >> 4;
+        ed->rtt_min_tstamp = tcp_jiffies32;
+    }
 
     /*
-     * STEP 2: Compute momentum (the "how bad is the network delay").
+     * STEP 2: Compute RATIO-BASED momentum.
      *
-     * Momentum = (1024 * RTT_inflation) / CWND
+     * formula: momentum = (1024 * (srtt - rtt_min)) / rtt_min
+     * This is similar to what TCP Vegas do.
      *
-     * where RTT_inflation = srtt - rtt_min (how much queuing delay is
-     * present above the physical propagation minimum).
-     *
-     * WHY we are dividing by CWND?
-     *   A large CWND filling the buffer causes some queuing.
-     *   What matters is whether the RTT inflation is disproportionate
-     *   to the amount of data moving. If RTT is growing much faster
-     *   than CWND is growing, the buffer is getting into saturation.
+     * How much the current RTT has grown as a fraction of the baseline 
+     * propagation delay.
+     *     momentum = 0     → no inflation
+     *     momentum = 256   → 25% inflation (srtt is 1.25× rtt_min)
+     *     momentum = 512   → 50% inflation (srtt is 1.5× rtt_min)
+     *     momentum = 1024  → 100% inflation (RTT has doubled)
+     * The momentum it is times srtt because 
      *
      * WHY scale by 1024?
-     *   Linux kernel code avoids floating point. Scaling by 1024 before the
-     *   integer divide preserves two implied decimal places, giving the
-     *   momentum value enough resolution to distinguish < 200 from > 800.
-     *
-     * Guard: only compute when snd_cwnd > 0 to avoid divide-by-zero.
+     *   Linux kernel code avoids floating point. Scaling by 1024 befor 
+     * the integer divide preserves ~10 bits of fractional precision.
      */
-    if (tp->snd_cwnd > 0) {
-        ed->momentum = (1024 * (srtt - ed->rtt_min)) / tp->snd_cwnd;
+    if (ed->rtt_min > 0) {
+        ed->momentum = (s32) ((1024UL * (srtt - ed->rtt_min)) / ed->rtt_min);
     }
 
     /*
      * STEP 3: Expo detection.
      *
-     * If momentum > 800, the RTT inflation is so large to CWND that
-     * we are almost sure that we are in an HRC state — the
-     * network buffer is filling up. This is our "expo event" signal, the red flag that 
-	 * tells us to fire the Negative Pulse on the next ACK cycle.
+     * If momentum >= 1024, the RTT has inflated by ~100% above baseline.
+     * This means the RTT has doubled — significant queuing delay.
      *
-     * Threshold of 800 (with the 1024 scaling factor) means:
-     *   RTT_inflation > (800/1024) * CWND ≈ 0.78 * CWND (in microseconds)
+     * why like this? Threshold:
+     *   1024/1024 = 100% inflation. For a 10ms base-RTT link this triggers
+     *   when srtt reaches ~20ms, meaning ~10ms of queuing delay.
+     *   This tolerance lets CWND grow to fill the pipe before triggering,
+     *   giving more throughput while still catching bufferbloat before it
+     *   gets out of control.
      *
      * Setting expo_event = 1 signals tcp_expo_pstm_avoid() to fire
      * the Negative Pulse on the very next ACK-processing cycle.
      */
-    if (ed->momentum > 600) {
+    if (ed->momentum >= 1024) {
         ed->expo_event = 1;
     }
 }
@@ -216,14 +237,15 @@ static void tcp_expo_pstm_avoid(struct sock *sk, u32 acked)
      * like Reno/CUBIC would on a loss event. Instead, we subtract exactly 1
      * packet. This is a deliberate, try to test the network:
      *
-     *   - One packet less in flight reduces the queue by a tiny amount. (This was our * 	 deseparte attempt to fix our issue of queing delay while doing flent tests)  
+     *   - One packet less in flight reduces the queue by a tiny amount. (This was our  	    
+     *     deseparte attempt to fix our issue of queing delay while doing flent tests, and      
+     *     professor advice)  
 	 * 	   In order to see if its responsive or saturated.
 	 * 
      *   - If the RTT drops on the next sample when removing one, the buffer was 
 	 * 	   sensitive to that single packet, the network is near its saturation point, 	
-	 * 	   here we will know that we can't continue growing and we need to be more careful
-	 * 
-	 * 	   is we are going to start panicking. At this point
+	 * 	   here we will know that we can't continue growing and we need to be more careful is we 
+     *     are going to start panicking. At this point
 	 *
      *   - If RTT does not drop, the next trajectory update will detect it
      *     and fire another pulse. Because the RTT is still high, the next time the 	
@@ -231,7 +253,7 @@ static void tcp_expo_pstm_avoid(struct sock *sk, u32 acked)
 	 * 	   800. It will fire another Negative Pulse, dropping one more packet.
      *
      * The minimum CWND floor of 4 when the protocol breaks so badly it can't fix  	
-	 * itself  to near-zero in the presence of sustained high latency.
+	 * itself to near zero in the presence of sustained high latency.
      *
      * After the pulse:
      *   - expo_event is cleared so we don't fire twice.
@@ -240,17 +262,43 @@ static void tcp_expo_pstm_avoid(struct sock *sk, u32 acked)
      *     ACK event (the CWND adjustment is already done).
      */
     if (ed->expo_event) {
-        /* Drop by 5% (CWND / 16) instead of just 1 packet */
-        u32 drop = max(tp->snd_cwnd >> 4, 1U); 
-        
-        if (tp->snd_cwnd > 4 + drop)
-            tp->snd_cwnd -= drop;
-        else
-            tp->snd_cwnd = 4;
+        /*
+         * COOLDOWN: Only fire the Negative Pulse once per 2× smoothed RTT.
+         * Without this guard, the pulse fires on every single ACK while
+         * momentum stays above the threshold (hundreds of times per RTT),
+         * which collapses CWND to the floor almost instantly, we found out about this after seeing how our CWND was collapsing during the tests.
+         *
+         * Convert srtt from microseconds to jiffies for the comparison.
+         * If not enough time has passed, clear the event flag and fall
+         * through to the normal growth path below.
+         */
+        u32 srtt_jiffies = usecs_to_jiffies(tp->srtt_us >> 3);
+        if (srtt_jiffies < 1)
+            srtt_jiffies = 1;
 
-        ed->expo_event = 0;
-        ed->clean_rtts = 0;
-        return;
+        if (tcp_jiffies32 - ed->last_pulse_tstamp < (srtt_jiffies * 3)) {
+            /* Cooldown active — suppress this pulse, allow gentle growth */
+            ed->expo_event = 0;
+        } else {
+            /*
+             * Fire the Negative Pulse: drop by ~1.5% (CWND / 64)
+             *
+             * Gentler than before (was CWND/32 ~3%). A 1.5% nudge is enough
+             * to probe queue saturation while preserving window growth.
+             * Combined with the 3× RTT cooldown, this gives more stable throughput.
+             */
+            u32 drop = max(tp->snd_cwnd >> 6, 1U);
+
+            if (tp->snd_cwnd > 4 + drop)
+                tp->snd_cwnd -= drop;
+            else
+                tp->snd_cwnd = 4;
+
+            ed->expo_event = 0;
+            ed->clean_rtts = 0;
+            ed->last_pulse_tstamp = tcp_jiffies32;
+            return;
+        }
     }
 
     /*
@@ -260,43 +308,51 @@ static void tcp_expo_pstm_avoid(struct sock *sk, u32 acked)
      *
      * Growth rate is determined by the current momentum reading:
      *
-     * LOW MOMENTUM (< 200):
-     *   Our packets are returning quickly, RTT is stable, buffers are not filling
-     *   up. We can will try to grow aggressively. The acceleration factor
-     *   starts at 1 and increases with clean_rtts (the number of RTTs that
-     *   have passed without an expo event. So we will use this as a "learning"
-     *   effect: the longer the connection has been clean, the more confident
-     *   that EXPO is that the path can support faster growth. We have set the cap of 8x
-     *   so that it prevents unbounded acceleration that would overshoot the bottleneck.
+     * THREE-ZONE GROWTH:
      *
-     *   Formula: accel = 1 + (clean_rtts >> 4)
-     *     clean_rtts >> 4 means accel increases by 1 for every 16 clean RTTs.
+     * CLEAN ZONE (momentum < 512, <50% RTT inflation):
+     *   Packets are returning quickly, RTT is stable, buffers are not filling
+     *   up. We grow aggressively. The acceleration factor starts at 2 and
+     *   increases with clean_rtts — the longer the connection has been clean,
+     *   the more confident EXPO is that the path can support faster growth.
+     *
+     *   Formula: accel = 2 + (clean_rtts >> 3)
+     *     clean_rtts >> 3 means accel increases by 1 for every 8 clean RTTs.
      *     Cap: accel = min(accel, 8)
      *
-     * HIGH MOMENTUM (>= 200):
-     *   Our packets are returning slow; We think that some queuing delay is present.
-     *   So here, we switch to sub-linear growth: accel = 0 for the normal fast-path,
-     *   but with a fallback counter (snd_cwnd_cnt) that adds 1 packet every
-     *   2 RTTs. This is half the growth rate of Reno's additive increase
-     *   (which adds 1 packet per RTT). We thought that the network is not yet
-     *   in that bad (momentum < 800, no expo event), but it is telling us 
-     *   that the buffer is getting tight. So having this gentle growth allows us to find the
-     *   capacity ceiling without triggering a full HRC event.
+     *
+     * BUILD ZONE (512 <= momentum < 1024, 50-100% inflation):
+     *   Some queuing delay is present but not critical. We grow at a moderate
+     *   rate — faster than Reno (1 pkt/RTT) but slower than the clean zone.
+     *   This keeps probing for capacity without overfilling the buffer.
+     *
+     *   Formula: accel = 1 + (clean_rtts >> 4), cap at 4
+     *
+     * HIGH ZONE (momentum >= 1024, between Negative Pulse cooldowns):
+     *   During the cooldown period after a pulse is suppressed, we still
+     *   allow Reno rate growth (accel = 1). This prevents the connection
+     *   from stalling while waiting for the next pulse opportunity.
      */
     u32 accel;
-    if (ed->momentum < 200) {
-        accel = 1 + (ed->clean_rtts >> 4);
+    if (ed->momentum < 512) {
+        /* Clean zone: aggressive growth */
+        accel = 2 + (ed->clean_rtts >> 3);
         if (accel > 8) accel = 8;
+    } else if (ed->momentum < 1024) {
+        /*
+         * Build zone: moderate growth.
+         * Faster than Reno, slower than clean zone. Lets us probe for
+         * the capacity ceiling without triggering a full HRC event.
+         */
+        accel = 1 + (ed->clean_rtts >> 4);
+        if (accel > 4) accel = 4;
     } else {
         /*
-         * High queing delay slow path.
-         * snd_cwnd_cnt is the kernel's standard fractional CWND accumulator.
-         * We accumulate into it and only increment snd_cwnd when it exceeds
-         * 2 * window_size (after 2 full RTTs of acknowledgement), then
-         * reset the counter and return immediately from this branch.
+         * High zone (between pulses during cooldown): Reno rate growth.
+         * The Negative Pulse mechanism handles the backing-off; between
+         * pulses we still need gentle growth to avoid stalling.
          */
-        accel = 0; 
-        tp->snd_cwnd_cnt = 0; // Reset the accumulator so we don't grow at all
+        accel = 1;
     }
 
     /*
@@ -397,15 +453,12 @@ void tcp_expo_cong_avoid(struct sock *sk, u32 ack, u32 acked)
      * each RTT, doubling each RTT. This rapidly fills an
      * empty pipe without waiting for multiple RTTs.
      *
-     * We use "ssthresh >> 1" (half of ssthresh) as the Phase 1 ceiling,
-     * rather than ssthresh itself. This gives PSTM avoidance a longer
-     * way to operate before approaching the expected capacity limit,
-     * allowing cleaner momentum measurements.
-     *
-     * Once CWND reaches half of ssthresh, we fall through to Phase 2.
+     * We use ssthresh as the Phase 1 ceiling (standard TCP behavior).
+     * Once CWND reaches ssthresh, we fall through to Phase 2 where
+     * PSTM avoidance takes over with momentum-guided growth.
      */
-    if (tp->snd_cwnd < (tp->snd_ssthresh >> 1)) {
-        tp->snd_cwnd = min(tp->snd_cwnd + acked, tp->snd_ssthresh >> 1);
+    if (tp->snd_cwnd < tp->snd_ssthresh) {
+        tp->snd_cwnd = min(tp->snd_cwnd + acked, tp->snd_ssthresh);
         return;
     }
 
@@ -438,9 +491,32 @@ static void tcp_expo_init(struct sock *sk)
     struct tcp_expo_data *ed = inet_csk_ca(sk);
     tp->snd_cwnd = 20;
     ed->clean_rtts = 0;
-    ed->rtt_min = 0;      /* Will be set on the first ACK */
+    ed->rtt_min = 0;          /* Will be set on the first ACK */
+    ed->rtt_min_tstamp = 0;   /* Will be set with rtt_min */
     ed->momentum = 0;
     ed->expo_event = 0;
+    ed->last_pulse_tstamp = 0;
+}
+
+/* =========================================================================
+ * LOSS RECOVERY: tcp_expo_undo_cwnd
+ * =========================================================================
+ *
+ * Called when the kernel decides to undo a CWND reduction (e.g. after a
+ * false positive loss event). Must return the CWND value to restore.
+ *
+ * Since the loss was a false positive, we clear expo_event so a spurious
+ * Negative Pulse does not fire on the next ACK, and let the acceleration
+ * counter (clean_rtts) remain at whatever value ssthresh set it to (0),
+ * so growth ramps back up naturally through PSTM avoidance.
+ */
+static u32 tcp_expo_undo_cwnd(struct sock *sk)
+{
+    const struct tcp_sock *tp = tcp_sk(sk);
+    struct tcp_expo_data *ed = inet_csk_ca(sk);
+    ed->expo_event = 0;
+
+    return max(tp->snd_cwnd, tp->prior_cwnd);
 }
 
 /* =========================================================================
@@ -460,6 +536,7 @@ static struct tcp_congestion_ops tcp_expo = {
     .owner      = THIS_MODULE,
     .ssthresh   = tcp_expo_ssthresh,
     .cong_avoid = tcp_expo_cong_avoid,
+    .undo_cwnd	= tcp_expo_undo_cwnd,
 };
 
 static int __init tcp_expo_register(void)

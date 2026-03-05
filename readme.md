@@ -2,7 +2,7 @@
 
 TCP Expo is a delay-based congestion control algorithm we built as a kernel module for CS536. Instead of waiting for packet loss to know the network is congested (like Reno and CUBIC do), Expo watches the round-trip time. When RTT starts climbing, it means packets are sitting in router queues — the network is getting full even though nothing has been dropped yet.
 
-The core idea is **momentum**: we track how much RTT has inflated compared to the baseline (the lowest RTT we've seen). If RTT is still close to baseline, we grow the window aggressively. If it's creeping up, we slow down. If it spikes past 75% inflation, we do a small reduction called a **Negative Pulse** — dropping the window by about 3% to nudge the queue back down without throwing away throughput.
+The core idea is **momentum**: we track how much RTT has inflated compared to the baseline (the lowest RTT we've seen). If RTT is still close to baseline, we grow the window aggressively. If it's spiking up, we slow down. If it spikes past 75% inflation, we do a small reduction called a **Negative Pulse** (thanks to the professor advice) — dropping the window by about 3% to reduce the queue back down without throwing away throughput.
 
 There are three zones:
 - **Clean** (< 30% RTT inflation) — grow fast, the pipe has room

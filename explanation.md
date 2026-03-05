@@ -1,5 +1,5 @@
 # TCP Expo Explanation
-Disclaimer: This is an AI generated explanation to help groupmates understand the key aspects of our algo.
+Disclaimer: This is an AI generated explanation to help our groupmates understand the key aspects of our algo.
 
 ## **Overview: Delay-Based vs. Loss-Based**
 

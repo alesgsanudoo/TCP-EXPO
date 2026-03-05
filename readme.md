@@ -1,4 +1,4 @@
-### TCP Expo Congestion Control
+# TCP Expo Congestion Control
 
 TCP Expo is a delay-based congestion control algorithm we built as a kernel module for CS536. Instead of waiting for packet loss to know the network is congested (like Reno and CUBIC do), Expo watches the round-trip time. When RTT starts climbing, it means packets are sitting in router queues — the network is getting full even though nothing has been dropped yet.
 
@@ -13,7 +13,7 @@ This lets Expo fill the pipe without flooding it. In our flent tests it matched 
 
 We also wanted to have fun with it and experimented a bit — we start with an initial window of 20 segments instead of the default 10, which gets data moving faster on high-bandwidth links. And in the clean zone we have an acceleration system: the longer the connection goes without hitting congestion, the faster we let the window grow (up to 16x the base rate). 
 
-#### Results (60 second tests)
+## Results (60 second tests)
 
 Single stream (1 TCP):
 
@@ -35,7 +35,7 @@ Single stream (1 TCP):
 
 Expo gets close to CUBIC on throughput but has way better fairness between flows — the per-flow throughput ranged from 13.68 to 14.43 Mbps across all 8 streams, which is basically even.
 
-#### Results (20 second tests)
+## Results (20 second tests)
 
 With shorter tests Expo doesn't do as well since the acceleration and rtt_min aging need time to warm up, but it's still competitive.
 
@@ -63,7 +63,10 @@ Obviously, this was in a small environment with a single bottleneck link and no 
 
 ---
 
-#### Prerequisites
+## KERNEL MODULE SETUP
+We used Ubuntu 22.04 for this project. Start from a fresh install on any machine/VM of your choice.
+
+### Prerequisites
 
 ```
 sudo apt update
@@ -84,7 +87,7 @@ sudo chown -R $USER:$USER linux-source-5.15.0
 
 ---
 
-#### Kernel tree setup (one-time)
+### Kernel tree setup (one-time)
 
 These steps wire the module into the kernel build system. Only need to do this once.
 
@@ -118,7 +121,7 @@ make modules_prepare
 
 ---
 
-#### Building and loading
+### Building and loading
 
 We have two scripts that handle building and loading so you don't have to do it manually.
 
@@ -144,7 +147,7 @@ sysctl net.ipv4.tcp_congestion_control
 
 ---
 
-#### Running the flent tests
+## How to run our testing suite
 
 We need flent and iperf3 installed. The test server was netserver on control port 4444 provided by the Professor.
 
@@ -179,7 +182,7 @@ You can also regenerate the CSVs anytime without re-running tests:
 python3 generate_comparison.py
 ```
 
-Output structure:
+#### Output structure:
 
 ```
 plots/

@@ -63,6 +63,8 @@ We have two scripts that handle building and loading so you don't have to do it 
 
 **`build.sh`** — syncs the source into the kernel tree, compiles the module, and unloads the old version. Heads up: this kills active TCP connections since it has to remove the running module, so you'll need to reconnect SSH after.
 
+Make sure to change LOCAL_DIR to where the tcp_expo source is.
+
 ```
 ./build.sh
 ```

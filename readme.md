@@ -59,7 +59,7 @@ Single stream (1 TCP):
 
 At 20 seconds Expo drops behind on total throughput in the 8-stream test, but still keeps better fairness than CUBIC (0.97 vs 0.85). The 60-second run is where it really shows its strenghts.
 
-Obveriosly this was in a small environment with a single bottleneck link and no cross traffic, but it's a fun proof of concept for how delay-based congestion control can work in the kernel. So we can't say it outperforms the others, sadly.
+Obviously, this was in a small environment with a single bottleneck link and no cross-traffic, but it's a fun proof of concept for how delay-based congestion control can work in the kernel. So we can't say it outperforms the others, sadly.
 
 ---
 

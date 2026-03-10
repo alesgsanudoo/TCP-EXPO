@@ -9,6 +9,9 @@ Usage:
 Arguments:
     -n N: Number of servers to test (default 10)
     -d DURATION: Test duration in seconds per server (default 10)
+    -H FILE: record last five successfully tested servers (host:port) in
+        FILE.  The file will be overwritten on each run.
+    -R FILE: rerun tests on servers listed in FILE (previously saved history)
 """
 
 import argparse
@@ -52,6 +55,32 @@ def load_servers(csv_file: Path) -> list[dict]:
                     continue
     except FileNotFoundError:
         print(f"ERROR: Server list not found at {csv_file}", file=sys.stderr)
+        sys.exit(1)
+    
+    return servers
+
+
+def load_history_servers(history_file: Path) -> list[dict]:
+    """Load iperf3 server list from history file (host:port lines)."""
+    servers = []
+    try:
+        with open(history_file, 'r') as f:
+            for line in f:
+                line = line.strip()
+                if ':' in line:
+                    host, port_str, country = line.split(':', 2)
+                    try:
+                        port = int(port_str)
+                        servers.append({
+                            'host': host,
+                            'port': port,
+                            'country': country,
+                            'site': 'history',
+                        })
+                    except ValueError:
+                        continue
+    except FileNotFoundError:
+        print(f"ERROR: History file {history_file} not found", file=sys.stderr)
         sys.exit(1)
     
     return servers
@@ -101,12 +130,27 @@ def main():
         default=30,
         help='Socket timeout in seconds (default 30)'
     )
+    parser.add_argument(
+        '-H', '--history-file',
+        type=Path,
+        help='Optional path to a file where the last five tested servers will be recorded (host:port per line)'
+    )
+    
+    parser.add_argument(
+        '-R', '--rerun-history',
+        type=Path,
+        help='Rerun tests on servers from the specified history file'
+    )
     
     args = parser.parse_args()
     
     # Load server list
-    print(f"Loading server list from {SERVER_LIST_PATH}...")
-    servers = load_servers(SERVER_LIST_PATH)
+    if args.rerun_history:
+        print(f"Loading server list from history file {args.rerun_history}...")
+        servers = load_history_servers(args.rerun_history)
+    else:
+        print(f"Loading server list from {SERVER_LIST_PATH}...")
+        servers = load_servers(SERVER_LIST_PATH)
     print(f"Loaded {len(servers)} servers")
     
     if not servers:
@@ -117,9 +161,13 @@ def main():
         print(f"WARNING: Requested {args.num_servers} servers but only {len(servers)} available")
         args.num_servers = len(servers)
     
-    # Select random servers
-    selected_servers = random.sample(servers, args.num_servers)
-    print(f"\nSelected {len(selected_servers)} random servers for testing")
+    # Select servers
+    if args.rerun_history:
+        selected_servers = servers[:args.num_servers]
+        print(f"Selected {len(selected_servers)} servers from history for testing")
+    else:
+        selected_servers = random.sample(servers, args.num_servers)
+        print(f"Selected {len(selected_servers)} random servers for testing")
     print(f"Test duration: {args.duration} seconds per server\n")
     
     # Test servers with fallback
@@ -176,24 +224,87 @@ def main():
     print("="*70)
     
     if results:
+        # If the user asked for a history file record the last servers that were
+        # actually tested.  We write host:port lines and keep only the most
+        # recent five entries.
+        if args.history_file:
+            def _update_history(path, entries, max_entries=10):
+                # read existing history lines
+                existing = []
+                try:
+                    with open(path, 'r') as f:
+                        for line in f:
+                            line = line.strip()
+                            if line:
+                                existing.append(line)
+                except FileNotFoundError:
+                    pass
+
+                # add new entries, making sure duplicates move to the end
+                for e in entries:
+                    if e in existing:
+                        existing.remove(e)
+                    existing.append(e)
+
+                trimmed = existing[-max_entries:]
+                with open(path, 'w') as f:
+                    for e in trimmed:
+                        f.write(e + '\n')
+
+            tested_servers = [f"{r['host']}:{r['port']}:{r['country']}" for r in results]
+            _update_history(args.history_file, tested_servers)
+            print(f"\nWrote history ({len(tested_servers)} entries) to {args.history_file}")
+        
+        # Compute per-result RTT and loss from intervals
+        for r in results:
+            intervals = r.get('intervals', [])
+            if intervals:
+                rtt_values = [iv['rtt_ms'] for iv in intervals if 'rtt_ms' in iv]
+                lost_values = [iv.get('lost', 0) for iv in intervals]
+                r['avg_rtt_ms'] = sum(rtt_values) / len(rtt_values) if rtt_values else 0.0
+                r['total_lost'] = max(lost_values) if lost_values else 0  # cumulative counter
+                r['total_retransmits'] = max(
+                    (iv.get('retrans', 0) for iv in intervals), default=0
+                )
+            else:
+                r['avg_rtt_ms'] = 0.0
+                r['total_lost'] = 0
+                r['total_retransmits'] = 0
+
         # Calculate aggregate statistics
         throughputs = [r['throughput_mbps'] for r in results]
         total_bytes = sum(r['bytes_sent'] for r in results)
         avg_throughput = sum(throughputs) / len(throughputs)
         max_throughput = max(throughputs)
         min_throughput = min(throughputs)
+
+        rtts = [r['avg_rtt_ms'] for r in results]
+        avg_rtt = sum(rtts) / len(rtts) if rtts else 0.0
+        max_rtt = max(rtts) if rtts else 0.0
+        min_rtt = min(rtts) if rtts else 0.0
+        total_lost = sum(r['total_lost'] for r in results)
+        total_retransmits = sum(r['total_retransmits'] for r in results)
         
         print(f"\nThroughput Statistics:")
         print(f"  Average: {avg_throughput:.2f} Mbps")
         print(f"  Max:     {max_throughput:.2f} Mbps")
         print(f"  Min:     {min_throughput:.2f} Mbps")
         print(f"  Total:   {total_bytes / (1024**3):.3f} GB transferred")
+
+        print(f"\nRTT Statistics:")
+        print(f"  Average: {avg_rtt:.2f} ms")
+        print(f"  Max:     {max_rtt:.2f} ms")
+        print(f"  Min:     {min_rtt:.2f} ms")
+
+        print(f"\nLoss Statistics:")
+        print(f"  Total Lost Packets:  {total_lost}")
+        print(f"  Total Retransmits:   {total_retransmits}")
         
         print(f"\nDetailed Results:")
-        print(f"{'Host':<35} {'Country':<10} {'Throughput (Mbps)':<20}")
-        print("-" * 65)
+        print(f"{'Host':<35} {'Country':<10} {'Tput (Mbps)':<14} {'RTT (ms)':<12} {'Lost':<8} {'Retrans':<8}")
+        print("-" * 87)
         for r in sorted(results, key=lambda x: x['throughput_mbps'], reverse=True):
-            print(f"{r['host']:<35} {r['country']:<10} {r['throughput_mbps']:>18.2f}")
+            print(f"{r['host']:<35} {r['country']:<10} {r['throughput_mbps']:>12.2f}  {r['avg_rtt_ms']:>10.2f}  {r['total_lost']:>6}  {r['total_retransmits']:>6}")
     else:
         print("No successful tests. Check server connectivity and timeout settings.")
         sys.exit(1)

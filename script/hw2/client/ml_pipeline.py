@@ -591,7 +591,11 @@ def main() -> None:
 
     for trace_id in plot_traces:
         trace_df = global_df[global_df["trace_id"] == trace_id].copy()
-        rollout_df = rollout_cwnd_for_trace(trace_df, trained)
+        try:
+            rollout_df = rollout_cwnd_for_trace(trace_df, trained)
+        except ValueError as exc:
+            print(f"[WARN] Skipping {trace_id}: {exc}")
+            continue
         plot_path = output_dir / f"q3_cwnd_{trace_id}.pdf"
         title = f"Trace {trace_id} – snd_cwnd ground truth vs prediction"
         plot_cwnd_timeseries(rollout_df, trace_df, plot_path, title)

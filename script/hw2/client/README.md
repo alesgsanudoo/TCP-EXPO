@@ -46,12 +46,17 @@ python3 main.py -n 5 -d 30 -t 60
 
 # Test specific number of servers
 python3 main.py -n 20 -d 5
+
+# Rerun tests on previously tested servers from history file
+python3 main.py -R history.txt -d 30
 ```
 
 **Command-line Options:**
 - `-n, --num-servers`: Number of servers to test (default: 10)
 - `-d, --duration`: Test duration per server in seconds (default: 10)
 - `-t, --timeout`: Socket timeout in seconds (default: 30)
+- `-H, --history-file`: path to file where last five tested servers (host:port) will be saved
+- `-R, --rerun-history`: rerun tests on servers from the specified history file
 
 ### Example Output
 

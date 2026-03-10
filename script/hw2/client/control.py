@@ -348,7 +348,7 @@ class ControlConnection:
         try:
             self.connect()
         
-            self.negotiate(duration=10)
+            self.negotiate(duration=duration)
             print("Negotiation succeeded")
 
             cpu_user_start = os.times().user
@@ -356,7 +356,7 @@ class ControlConnection:
   
             self.open_data_connection()
             print("run_test: Data connection opened")
-            result = self.send_data(duration=10, log_filename=log_filename, log_format=log_format)
+            result = self.send_data(duration=duration, log_filename=log_filename, log_format=log_format)
             print(f"Data transfer complete: {result['throughput_mbps']:.2f} Mbps")
         
             cpu_user_end = os.times().user
@@ -391,6 +391,7 @@ class ControlConnection:
             # print("Received results from server:", results)
             results["throughput_mbps"] = result["throughput_mbps"] if result else 0
             results["bytes_sent"] = result["bytes_sent"] if result else 0
+            results["intervals"] = result.get("intervals", []) if result else []
 
             self.expect(DISPLAY_RESULTS)
             self.sock.sendall(IPERF_DONE)  # Send IPERF_DONE message to server

@@ -61,6 +61,9 @@ At 20 seconds Expo drops behind on total throughput in the 8-stream test, but st
 
 Obviously, this was in a small environment with a single bottleneck link and no cross-traffic, but it's a fun proof of concept for how delay-based congestion control can work in the kernel. So we can't say it outperforms the others, sadly.
 
+### For more information
+Please refer to the **TCP Expo Report PDF**, which includes more detailed experiments and analysis. You can find it in the repository as **TCP Expo Report.pdf**.
+
 ---
 
 ## KERNEL MODULE SETUP
